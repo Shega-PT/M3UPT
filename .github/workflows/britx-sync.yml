@@ -18,34 +18,77 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      # --------------------------------------------------
+      # 1. Identificar a branch principal
+      # --------------------------------------------------
       - name: Identify default branch
         id: repo
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+        shell: bash
         run: |
+          set -euo pipefail
+
           BRANCH=$(gh api "repos/$REPO" --jq '.default_branch')
+
+          if [ -z "$BRANCH" ]; then
+            echo "ERROR: Could not identify default branch."
+            exit 1
+          fi
+
+          echo "Default branch: $BRANCH"
           echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
 
+      # --------------------------------------------------
+      # 2. Sincronizar com o repositório original
+      # --------------------------------------------------
       - name: Synchronize fork with upstream
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           BRANCH: ${{ steps.repo.outputs.branch }}
+        shell: bash
         run: |
-          gh api \
+          set -euo pipefail
+
+          echo "Synchronizing $REPO with upstream..."
+          echo "Branch: $BRANCH"
+
+          RESPONSE=$(gh api \
             --method POST \
             "repos/$REPO/merge-upstream" \
-            -f branch="$BRANCH"
+            -f branch="$BRANCH")
 
+          echo "$RESPONSE"
+
+          MERGE_TYPE=$(echo "$RESPONSE" | jq -r '.merge_type // empty')
+
+          if [ -z "$MERGE_TYPE" ]; then
+            echo "ERROR: Upstream synchronization was not confirmed."
+            exit 1
+          fi
+
+          echo "Synchronization completed: $MERGE_TYPE"
+
+      # --------------------------------------------------
+      # 3. Obter a branch já sincronizada
+      # --------------------------------------------------
       - name: Checkout synchronized repository
         uses: actions/checkout@v4
         with:
           ref: ${{ steps.repo.outputs.branch }}
           fetch-depth: 0
+          persist-credentials: true
 
+      # --------------------------------------------------
+      # 4. Gerar manifestos
+      # --------------------------------------------------
       - name: Generate BritX manifests
+        shell: bash
         run: |
+          set -euo pipefail
+
           python3 <<'PY'
           import hashlib
           import json
@@ -54,16 +97,32 @@ jobs:
 
           def sha256_file(path):
               digest = hashlib.sha256()
+
               with path.open("rb") as f:
                   for chunk in iter(lambda: f.read(65536), b""):
                       digest.update(chunk)
+
               return digest.hexdigest()
 
           def last_revision(path):
-              return subprocess.check_output(
-                  ["git", "log", "-1", "--format=%H", "--", str(path)],
+              result = subprocess.check_output(
+                  [
+                      "git",
+                      "log",
+                      "-1",
+                      "--format=%H",
+                      "--",
+                      path.as_posix()
+                  ],
                   text=True
               ).strip()
+
+              if not result:
+                  raise RuntimeError(
+                      f"No Git revision found for: {path}"
+                  )
+
+              return result
 
           def write_manifest(path, data):
               content = json.dumps(
@@ -71,11 +130,16 @@ jobs:
                   indent=2,
                   ensure_ascii=False
               ) + "\n"
+
               target = Path(path)
+
               if not target.exists() or target.read_text(
                   encoding="utf-8"
               ) != content:
-                  target.write_text(content, encoding="utf-8")
+                  target.write_text(
+                      content,
+                      encoding="utf-8"
+                  )
                   print("Updated:", path)
               else:
                   print("Unchanged:", path)
@@ -87,10 +151,10 @@ jobs:
           playlist = Path("M3U/M3UPT.m3u")
 
           if not playlist.is_file():
-              raise SystemExit("Playlist not found")
+              raise SystemExit("ERROR: Playlist not found")
 
           if playlist.stat().st_size == 0:
-              raise SystemExit("Playlist is empty")
+              raise SystemExit("ERROR: Playlist is empty")
 
           channels_manifest = {
               "version": 1,
@@ -107,7 +171,7 @@ jobs:
           epg_dir = Path("EPG")
 
           if not epg_dir.is_dir():
-              raise SystemExit("EPG directory not found")
+              raise SystemExit("ERROR: EPG directory not found")
 
           epg_files = []
 
@@ -128,7 +192,7 @@ jobs:
               })
 
           if not epg_files:
-              raise SystemExit("No EPG files found")
+              raise SystemExit("ERROR: No EPG files found")
 
           epg_manifest = {
               "version": 1,
@@ -137,7 +201,7 @@ jobs:
           }
 
           # ----------------------------------------
-          # WRITE MANIFESTS TO REPOSITORY ROOT
+          # WRITE MANIFESTS
           # ----------------------------------------
 
           write_manifest(
@@ -150,17 +214,29 @@ jobs:
               epg_manifest
           )
 
+          print()
+          print("Manifest generation completed.")
+          print("EPG files indexed:", len(epg_files))
+
           PY
 
+      # --------------------------------------------------
+      # 5. Publicar apenas os dois manifestos
+      # --------------------------------------------------
       - name: Commit and publish manifests
         env:
           BRANCH: ${{ steps.repo.outputs.branch }}
+        shell: bash
         run: |
+          set -euo pipefail
+
           git config user.name "github-actions[bot]"
           git config user.email \
             "41898282+github-actions[bot]@users.noreply.github.com"
 
-          git add channels-manifest.json epg-manifest.json
+          git add -- \
+            channels-manifest.json \
+            epg-manifest.json
 
           if git diff --cached --quiet; then
             echo "No manifest changes."
@@ -168,4 +244,7 @@ jobs:
           fi
 
           git commit -m "Update BritX IPTV manifests"
+
           git push origin "HEAD:$BRANCH"
+
+          echo "Manifest publication completed."
