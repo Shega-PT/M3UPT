@@ -127,13 +127,13 @@ Para ter uma melhor experiência recomendo o uso de um dos seguintes leitores de
 
 ---
 
-### Tiviate
+### TVphile
 
-![Tiviate screenshot](/images/Tiviate.avif "Tiviate screenshot")
+![TVphile screenshot](/images/TVphile.avif "TVphile screenshot")
 
-Este leitor de IPTV com menos de 10 MB é simples, leve e rápido. O meu favorito para Android.
+Este leitor de IPTV é simples, leve e rápido. O meu favorito para Android.
 
-- 🔽Downloader: 5556077
+- 🔽Downloader: 7705062
 
 - [Github](https://github.com/Amitk2108/tiviate)
 
@@ -143,7 +143,7 @@ Este leitor de IPTV com menos de 10 MB é simples, leve e rápido. O meu favorit
 
 ![Channelbox screenshot](/images/Channelbox.avif "Channelbox screenshot")
 
-Com menos de 9 MB este leitor de IPTV também é simples, leve e rápido.
+Outro leitor de IPTV simples, leve e rápido.
 
 - 🔽Downloader: 5502923
 
@@ -155,7 +155,7 @@ Com menos de 9 MB este leitor de IPTV também é simples, leve e rápido.
 
 ![OpenTV screenshot](/images/OpenTV.avif "OpenTV screenshot")
 
-Com menos de 12 MB este leitor de IPTV também é simples, leve e rápido.
+Este leitor de IPTV também é simples, leve e rápido.
 
 - 🔽Downloader: 6398449
 

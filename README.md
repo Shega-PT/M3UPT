@@ -125,13 +125,13 @@ To get the best experience, I recommend to use one of the following IPTV players
 
 ---
 
-### Tiviate
+### TVphile
 
-![Tiviate screenshot](/images/Tiviate.avif "Tiviate screenshot")
+![TVphile screenshot](/images/TVphile.avif "TVphile screenshot")
 
-This IPTV player with less than 10 MB is simple, light and fast. My favorite for Android.
+This IPTV player is simple, light and fast. My favorite for Android.
 
-- 🔽Downloader: 5556077
+- 🔽Downloader: 7705062
 
 - [Github](https://github.com/Amitk2108/tiviate)
 
@@ -141,7 +141,7 @@ This IPTV player with less than 10 MB is simple, light and fast. My favorite for
 
 ![Channelbox screenshot](/images/Channelbox.avif "Channelbox screenshot")
 
-With less than 9 MB this IPTV player is also simple, light and fast.
+Another simple, light and fast IPTV player.
 
 - 🔽Downloader: 5502923
 
@@ -153,7 +153,7 @@ With less than 9 MB this IPTV player is also simple, light and fast.
 
 ![OpenTV screenshot](/images/OpenTV.avif "OpenTV screenshot")
 
-With less than 12 MB this IPTV player is also simple, light and fast.
+This IPTV player is also simple, light and fast.
 
 - 🔽Downloader: 6398449
 
