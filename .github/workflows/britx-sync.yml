@@ -1,0 +1,171 @@
+
+name: BritX - Sync and Generate Manifests
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: britx-sync
+  cancel-in-progress: false
+
+jobs:
+  sync-and-manifest:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Identify default branch
+        id: repo
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          BRANCH=$(gh api "repos/$REPO" --jq '.default_branch')
+          echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
+
+      - name: Synchronize fork with upstream
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ steps.repo.outputs.branch }}
+        run: |
+          gh api \
+            --method POST \
+            "repos/$REPO/merge-upstream" \
+            -f branch="$BRANCH"
+
+      - name: Checkout synchronized repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.repo.outputs.branch }}
+          fetch-depth: 0
+
+      - name: Generate BritX manifests
+        run: |
+          python3 <<'PY'
+          import hashlib
+          import json
+          import subprocess
+          from pathlib import Path
+
+          def sha256_file(path):
+              digest = hashlib.sha256()
+              with path.open("rb") as f:
+                  for chunk in iter(lambda: f.read(65536), b""):
+                      digest.update(chunk)
+              return digest.hexdigest()
+
+          def last_revision(path):
+              return subprocess.check_output(
+                  ["git", "log", "-1", "--format=%H", "--", str(path)],
+                  text=True
+              ).strip()
+
+          def write_manifest(path, data):
+              content = json.dumps(
+                  data,
+                  indent=2,
+                  ensure_ascii=False
+              ) + "\n"
+              target = Path(path)
+              if not target.exists() or target.read_text(
+                  encoding="utf-8"
+              ) != content:
+                  target.write_text(content, encoding="utf-8")
+                  print("Updated:", path)
+              else:
+                  print("Unchanged:", path)
+
+          # ----------------------------------------
+          # CHANNELS MANIFEST
+          # ----------------------------------------
+
+          playlist = Path("M3U/M3UPT.m3u")
+
+          if not playlist.is_file():
+              raise SystemExit("Playlist not found")
+
+          if playlist.stat().st_size == 0:
+              raise SystemExit("Playlist is empty")
+
+          channels_manifest = {
+              "version": 1,
+              "playlist": playlist.as_posix(),
+              "revision": last_revision(playlist),
+              "format": "m3u",
+              "sha256": sha256_file(playlist)
+          }
+
+          # ----------------------------------------
+          # EPG MANIFEST
+          # ----------------------------------------
+
+          epg_dir = Path("EPG")
+
+          if not epg_dir.is_dir():
+              raise SystemExit("EPG directory not found")
+
+          epg_files = []
+
+          for path in sorted(epg_dir.rglob("*")):
+              if not path.is_file():
+                  continue
+
+              if not path.name.lower().endswith(
+                  (".xml", ".xml.xz", ".xml.gz")
+              ):
+                  continue
+
+              epg_files.append({
+                  "path": path.as_posix(),
+                  "size": path.stat().st_size,
+                  "revision": last_revision(path),
+                  "sha256": sha256_file(path)
+              })
+
+          if not epg_files:
+              raise SystemExit("No EPG files found")
+
+          epg_manifest = {
+              "version": 1,
+              "file_count": len(epg_files),
+              "files": epg_files
+          }
+
+          # ----------------------------------------
+          # WRITE MANIFESTS TO REPOSITORY ROOT
+          # ----------------------------------------
+
+          write_manifest(
+              "channels-manifest.json",
+              channels_manifest
+          )
+
+          write_manifest(
+              "epg-manifest.json",
+              epg_manifest
+          )
+
+          PY
+
+      - name: Commit and publish manifests
+        env:
+          BRANCH: ${{ steps.repo.outputs.branch }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email \
+            "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add channels-manifest.json epg-manifest.json
+
+          if git diff --cached --quiet; then
+            echo "No manifest changes."
+            exit 0
+          fi
+
+          git commit -m "Update BritX IPTV manifests"
+          git push origin "HEAD:$BRANCH"
