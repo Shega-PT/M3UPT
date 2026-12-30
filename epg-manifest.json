@@ -1,0 +1,108 @@
+{
+  "version": 1,
+  "file_count": 17,
+  "files": [
+    {
+      "path": "EPG/epg-freeview-uk.xml.xz",
+      "size": 1243860,
+      "revision": "576452f853e2aa4b910dddc4eb4afbe3d35b6a55",
+      "sha256": "e3fcdd9fe449558c531393b22b4629c69490fb6048912b6ed5133125662a46d5"
+    },
+    {
+      "path": "EPG/epg-locomotion.xml.xz",
+      "size": 3300,
+      "revision": "c53f5d91954b7c642d5cfa2ba3a015ced12ad99c",
+      "sha256": "a743fbdd068dec09a579f9330cb4ee0c4771648d783da69a5082b21dafa3f450"
+    },
+    {
+      "path": "EPG/epg-m3upt.xml.gz",
+      "size": 3226410,
+      "revision": "576452f853e2aa4b910dddc4eb4afbe3d35b6a55",
+      "sha256": "4ff0f4578b84a8c037ff505333444e46f4a62863d7cde13e0f952bbb4f5b9e9a"
+    },
+    {
+      "path": "EPG/epg-m3upt.xml.xz",
+      "size": 1878096,
+      "revision": "576452f853e2aa4b910dddc4eb4afbe3d35b6a55",
+      "sha256": "321823355050f6b952e464d73d912f30479e495ed059b6316bc6e63077529c0f"
+    },
+    {
+      "path": "EPG/epg-meo-pt.xml.xz",
+      "size": 1255216,
+      "revision": "576452f853e2aa4b910dddc4eb4afbe3d35b6a55",
+      "sha256": "4aa0b4e901c0d9d555e12dba9ea5d7bb447867376f8c562e6dfc01bc8aa7c414"
+    },
+    {
+      "path": "EPG/epg-mitv-br.xml.xz",
+      "size": 1946836,
+      "revision": "576452f853e2aa4b910dddc4eb4afbe3d35b6a55",
+      "sha256": "ff4714b6c7d8a4527c5b6c9183e7234c581547a6d010408875fd2a33653f0cd8"
+    },
+    {
+      "path": "EPG/epg-nos-pt.xml.xz",
+      "size": 1273800,
+      "revision": "576452f853e2aa4b910dddc4eb4afbe3d35b6a55",
+      "sha256": "aca6d24e09947cbcfb0dce99f18f75634273986f0fbebc03bcb74c31ec131ec9"
+    },
+    {
+      "path": "EPG/epg-rtp-pt.xml.xz",
+      "size": 38368,
+      "revision": "576452f853e2aa4b910dddc4eb4afbe3d35b6a55",
+      "sha256": "622d0cc5f47e95f4085594452cf86e2ee83c7c1e5b234df5438e45bb86a52322"
+    },
+    {
+      "path": "EPG/epg-rytec-pt.xml.xz",
+      "size": 844248,
+      "revision": "576452f853e2aa4b910dddc4eb4afbe3d35b6a55",
+      "sha256": "d714396be6c4773f513f4511ce69ff413f56297ad28c4edf375a6fc865f30bf9"
+    },
+    {
+      "path": "EPG/epg-sic-pt.xml.xz",
+      "size": 2124,
+      "revision": "576452f853e2aa4b910dddc4eb4afbe3d35b6a55",
+      "sha256": "821e914dcc6c88093b3cdfd61586fa16d08680b6cb0b2c8a42043917fdeea839"
+    },
+    {
+      "path": "EPG/epg-sky-it.xml.xz",
+      "size": 1296328,
+      "revision": "576452f853e2aa4b910dddc4eb4afbe3d35b6a55",
+      "sha256": "83032f35147940bde5081fa2487debe31b9127e7e5c275ba9f947bf6ba2ee0d7"
+    },
+    {
+      "path": "EPG/epg-sky-uk.xml.xz",
+      "size": 7382400,
+      "revision": "576452f853e2aa4b910dddc4eb4afbe3d35b6a55",
+      "sha256": "a3a822c08f0e150ddfcf8da00f327e8468a3116e4b6f104b2cb9d012bd9f4bdc"
+    },
+    {
+      "path": "EPG/epg-sporttv-pt.xml.xz",
+      "size": 13028,
+      "revision": "576452f853e2aa4b910dddc4eb4afbe3d35b6a55",
+      "sha256": "334803485bb1000ce40434a5b083d05934a0d2a170eab3f28e4d7d8ceaf45d41"
+    },
+    {
+      "path": "EPG/epg-tvi-pt.xml.xz",
+      "size": 412,
+      "revision": "576452f853e2aa4b910dddc4eb4afbe3d35b6a55",
+      "sha256": "abafc3eaf17173fd0827f4a1de16a1ae90d13384c866a45a83a4385a79b2a2ea"
+    },
+    {
+      "path": "EPG/epg-vivoplay-br.xml.xz",
+      "size": 1291748,
+      "revision": "576452f853e2aa4b910dddc4eb4afbe3d35b6a55",
+      "sha256": "0deaa15a99fb3f08e5ba58214d5d798d60015f62cb8ec3ffefc26fcc35d34fac"
+    },
+    {
+      "path": "EPG/epg-vodafone-pt.xml.xz",
+      "size": 1180340,
+      "revision": "576452f853e2aa4b910dddc4eb4afbe3d35b6a55",
+      "sha256": "f7262690bbade7f919d9a22859e4e9efd106182d6c323d2bc270952c992fec2b"
+    },
+    {
+      "path": "EPG/m3upt.channels.xml",
+      "size": 35891,
+      "revision": "8f8aefd37f5434c628601ce30d96fa92b946b555",
+      "sha256": "439ec9c2b41700f0ab6aafc60ce9b415e5634dd7f9aa3b845ccefa6d34cb6923"
+    }
+  ]
+}
