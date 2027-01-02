@@ -1,7 +1,8 @@
 {
   "version": 1,
   "playlist": "M3U/M3UPT.m3u",
-  "revision": "195793f96efe111552cdda117bb982a60e646ea0",
+  "revision": "3cfb56680ddb51c69ad127190180ce98920b681c",
   "format": "m3u",
-  "sha256": "81ca59d457c3ff432e0c2a2d861db2e63f696cd6fddb427308e032e6c87a895d"
+  "sha256": "fb1e3f1db1299af5f7e55e038e5566281bcd40d485ec136a83bca137197fe927",
+  "size": 188718
 }
