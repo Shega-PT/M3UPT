@@ -1,5 +1,5 @@
 
-name: BritX - Sync and Generate Manifests
+name: Sync Upstream and Generate Manifests
 
 on:
   schedule:
@@ -10,82 +10,134 @@ permissions:
   contents: write
 
 concurrency:
-  group: britx-sync
+  group: britx-m3upt-sync
   cancel-in-progress: false
 
 jobs:
-  sync-and-manifest:
+  sync:
+    name: Synchronize upstream and update manifests
     runs-on: ubuntu-latest
 
     steps:
-      # --------------------------------------------------
-      # 1. Identificar a branch principal
-      # --------------------------------------------------
-      - name: Identify default branch
-        id: repo
+      - name: Fetch fork with partial clone
         env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-        shell: bash
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
 
-          BRANCH=$(gh api "repos/$REPO" --jq '.default_branch')
+          git init .
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config protocol.version 2
 
-          if [ -z "$BRANCH" ]; then
-            echo "ERROR: Could not identify default branch."
-            exit 1
+          git remote add origin \
+            "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+
+          git remote add upstream \
+            https://github.com/LITUATUI/M3UPT.git
+
+          # Configure sparse checkout before checking out files.
+          git sparse-checkout init --cone
+          git sparse-checkout set .github/workflows M3U EPG
+
+          # Fetch only Git metadata initially, not every repository blob.
+          git fetch --filter=blob:none --no-tags --depth=200 \
+            origin \
+            +refs/heads/main:refs/remotes/origin/main
+
+          git checkout -B main refs/remotes/origin/main
+
+          # Preserve the fork's workflows before merging upstream.
+          mkdir -p "$RUNNER_TEMP/fork-workflows"
+
+          if [ -d .github/workflows ]; then
+            cp -a .github/workflows/. "$RUNNER_TEMP/fork-workflows/"
           fi
 
-          echo "Default branch: $BRANCH"
-          echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
+          # Fetch upstream using the same partial-clone strategy.
+          git fetch --filter=blob:none --no-tags --depth=200 \
+            upstream \
+            +refs/heads/main:refs/remotes/upstream/main
 
-      # --------------------------------------------------
-      # 2. Sincronizar com o repositório original
-      # --------------------------------------------------
-      - name: Synchronize fork with upstream
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          BRANCH: ${{ steps.repo.outputs.branch }}
-        shell: bash
+      - name: Synchronize with upstream
         run: |
           set -euo pipefail
 
-          echo "Synchronizing $REPO with upstream..."
-          echo "Branch: $BRANCH"
+          echo "Checking common Git history..."
 
-          RESPONSE=$(gh api \
-            --method POST \
-            "repos/$REPO/merge-upstream" \
-            -f branch="$BRANCH")
+          # The fork is currently only a relatively small number of
+          # commits behind upstream. Deepen progressively if necessary.
+          FOUND_BASE=0
 
-          echo "$RESPONSE"
+          for ATTEMPT in 1 2 3 4; do
+            if git merge-base main upstream/main >/dev/null 2>&1; then
+              FOUND_BASE=1
+              break
+            fi
 
-          MERGE_TYPE=$(echo "$RESPONSE" | jq -r '.merge_type // empty')
+            echo "Common ancestor not found. Fetching more history..."
 
-          if [ -z "$MERGE_TYPE" ]; then
-            echo "ERROR: Upstream synchronization was not confirmed."
+            git fetch --filter=blob:none --no-tags --deepen=200 \
+              origin \
+              +refs/heads/main:refs/remotes/origin/main
+
+            git fetch --filter=blob:none --no-tags --deepen=200 \
+              upstream \
+              +refs/heads/main:refs/remotes/upstream/main
+          done
+
+          if [ "$FOUND_BASE" -ne 1 ]; then
+            echo "::error::Could not find a common ancestor after deepening the Git history."
             exit 1
           fi
 
-          echo "Synchronization completed: $MERGE_TYPE"
+          echo "Synchronizing with LITUATUI/M3UPT..."
 
-      # --------------------------------------------------
-      # 3. Obter a branch já sincronizada
-      # --------------------------------------------------
-      - name: Checkout synchronized repository
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ steps.repo.outputs.branch }}
-          fetch-depth: 0
-          persist-credentials: true
+          # In conflicting content, upstream takes priority.
+          if ! git merge --no-edit -X theirs upstream/main; then
 
-      # --------------------------------------------------
-      # 4. Gerar manifestos
-      # --------------------------------------------------
-      - name: Generate BritX manifests
-        shell: bash
+            # Handle conflicts not automatically resolved by Git.
+            CONFLICTS="$(git diff --name-only --diff-filter=U)"
+
+            if [ -z "$CONFLICTS" ]; then
+              echo "::error::Git merge failed for a reason other than a resolvable file conflict."
+              exit 1
+            fi
+
+            echo "Resolving remaining conflicts in favor of upstream..."
+
+            while IFS= read -r FILE; do
+              [ -n "$FILE" ] || continue
+
+              if git checkout --theirs --ignore-skip-worktree-bits -- "$FILE"; then
+                git add -- "$FILE"
+              else
+                # Upstream deleted the file: respect that deletion.
+                git rm -f --ignore-unmatch -- "$FILE"
+              fi
+            done <<< "$CONFLICTS"
+
+            REMAINING="$(git diff --name-only --diff-filter=U)"
+
+            if [ -n "$REMAINING" ]; then
+              echo "::error::Unresolved merge conflicts remain:"
+              echo "$REMAINING"
+              exit 1
+            fi
+
+            git commit --no-edit
+          fi
+
+          # Restore the fork's own workflows.
+          # Upstream-only workflows are retained.
+          if [ -d "$RUNNER_TEMP/fork-workflows" ]; then
+            mkdir -p .github/workflows
+            cp -a "$RUNNER_TEMP/fork-workflows/." .github/workflows/
+          fi
+
+          echo "Upstream synchronization completed."
+
+      - name: Generate channel and EPG manifests
         run: |
           set -euo pipefail
 
@@ -95,156 +147,148 @@ jobs:
           import subprocess
           from pathlib import Path
 
-          def sha256_file(path):
-              digest = hashlib.sha256()
+          def file_revision(path):
+              # Prefer the last commit that changed this file.
+              result = subprocess.run(
+                  ["git", "log", "-1", "--format=%H", "HEAD", "--", str(path)],
+                  capture_output=True,
+                  text=True,
+                  check=True
+              )
 
-              with path.open("rb") as f:
-                  for chunk in iter(lambda: f.read(65536), b""):
-                      digest.update(chunk)
+              revision = result.stdout.strip()
 
-              return digest.hexdigest()
+              if revision:
+                  return revision
 
-          def last_revision(path):
-              result = subprocess.check_output(
-                  [
-                      "git",
-                      "log",
-                      "-1",
-                      "--format=%H",
-                      "--",
-                      path.as_posix()
-                  ],
+              # Stable fallback for files outside the fetched history.
+              return subprocess.check_output(
+                  ["git", "hash-object", str(path)],
                   text=True
               ).strip()
 
-              if not result:
-                  raise RuntimeError(
-                      f"No Git revision found for: {path}"
-                  )
+          def describe_file(path):
+              data = path.read_bytes()
 
-              return result
+              return {
+                  "path": path.as_posix(),
+                  "size": len(data),
+                  "revision": file_revision(path),
+                  "sha256": hashlib.sha256(data).hexdigest()
+              }
 
-          def write_manifest(path, data):
-              content = json.dumps(
-                  data,
-                  indent=2,
-                  ensure_ascii=False
-              ) + "\n"
-
-              target = Path(path)
-
-              if not target.exists() or target.read_text(
-                  encoding="utf-8"
-              ) != content:
-                  target.write_text(
-                      content,
-                      encoding="utf-8"
-                  )
-                  print("Updated:", path)
-              else:
-                  print("Unchanged:", path)
-
-          # ----------------------------------------
           # CHANNELS MANIFEST
-          # ----------------------------------------
-
           playlist = Path("M3U/M3UPT.m3u")
 
           if not playlist.is_file():
-              raise SystemExit("ERROR: Playlist not found")
+              raise SystemExit(
+                  "ERROR: M3U/M3UPT.m3u does not exist after synchronization."
+              )
 
-          if playlist.stat().st_size == 0:
-              raise SystemExit("ERROR: Playlist is empty")
+          playlist_info = describe_file(playlist)
 
           channels_manifest = {
               "version": 1,
-              "playlist": playlist.as_posix(),
-              "revision": last_revision(playlist),
+              "playlist": playlist_info["path"],
+              "revision": playlist_info["revision"],
               "format": "m3u",
-              "sha256": sha256_file(playlist)
+              "sha256": playlist_info["sha256"],
+              "size": playlist_info["size"]
           }
 
-          # ----------------------------------------
+          Path("channels-manifest.json").write_text(
+              json.dumps(
+                  channels_manifest,
+                  ensure_ascii=False,
+                  indent=2
+              ) + "\n",
+              encoding="utf-8"
+          )
+
           # EPG MANIFEST
-          # ----------------------------------------
+          epg_directory = Path("EPG")
 
-          epg_dir = Path("EPG")
+          if not epg_directory.is_dir():
+              raise SystemExit("ERROR: EPG directory does not exist.")
 
-          if not epg_dir.is_dir():
-              raise SystemExit("ERROR: EPG directory not found")
-
-          epg_files = []
-
-          for path in sorted(epg_dir.rglob("*")):
-              if not path.is_file():
-                  continue
-
-              if not path.name.lower().endswith(
-                  (".xml", ".xml.xz", ".xml.gz")
-              ):
-                  continue
-
-              epg_files.append({
-                  "path": path.as_posix(),
-                  "size": path.stat().st_size,
-                  "revision": last_revision(path),
-                  "sha256": sha256_file(path)
-              })
+          epg_files = sorted(
+              path
+              for path in epg_directory.rglob("*")
+              if path.is_file()
+              and path.name.lower().endswith(
+                  (".xml", ".xml.gz", ".xml.xz")
+              )
+          )
 
           if not epg_files:
-              raise SystemExit("ERROR: No EPG files found")
+              raise SystemExit(
+                  "ERROR: No XML, XML.GZ or XML.XZ files found in EPG."
+              )
 
           epg_manifest = {
               "version": 1,
               "file_count": len(epg_files),
-              "files": epg_files
+              "files": [
+                  describe_file(path)
+                  for path in epg_files
+              ]
           }
 
-          # ----------------------------------------
-          # WRITE MANIFESTS
-          # ----------------------------------------
-
-          write_manifest(
-              "channels-manifest.json",
-              channels_manifest
+          Path("epg-manifest.json").write_text(
+              json.dumps(
+                  epg_manifest,
+                  ensure_ascii=False,
+                  indent=2
+              ) + "\n",
+              encoding="utf-8"
           )
 
-          write_manifest(
-              "epg-manifest.json",
-              epg_manifest
-          )
+          # Basic integrity checks before publication.
+          for item in channels_manifest, epg_manifest:
+              if item["version"] != 1:
+                  raise SystemExit("Invalid manifest version.")
 
-          print()
-          print("Manifest generation completed.")
+          for item in epg_manifest["files"]:
+              if len(item["sha256"]) != 64:
+                  raise SystemExit(
+                      "Invalid SHA-256 for " + item["path"]
+                  )
+
+          print("Channel manifest generated.")
           print("EPG files indexed:", len(epg_files))
-
+          print("EPG manifest generated.")
           PY
 
-      # --------------------------------------------------
-      # 5. Publicar apenas os dois manifestos
-      # --------------------------------------------------
-      - name: Commit and publish manifests
-        env:
-          BRANCH: ${{ steps.repo.outputs.branch }}
-        shell: bash
+      - name: Validate generated manifests
         run: |
           set -euo pipefail
 
-          git config user.name "github-actions[bot]"
-          git config user.email \
-            "41898282+github-actions[bot]@users.noreply.github.com"
+          python3 -m json.tool channels-manifest.json >/dev/null
+          python3 -m json.tool epg-manifest.json >/dev/null
+
+          test -s channels-manifest.json
+          test -s epg-manifest.json
+
+          echo "Manifest validation passed."
+
+      - name: Commit and publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
 
           git add -- \
+            .github/workflows \
             channels-manifest.json \
             epg-manifest.json
 
           if git diff --cached --quiet; then
-            echo "No manifest changes."
-            exit 0
+            echo "No manifest or workflow changes to commit."
+          else
+            git commit -m "Update IPTV manifests"
           fi
 
-          git commit -m "Update BritX IPTV manifests"
+          # Normal fast-forward push only. Never force-push.
+          git push origin HEAD:refs/heads/main
 
-          git push origin "HEAD:$BRANCH"
-
-          echo "Manifest publication completed."
+          echo "Fork successfully synchronized and published."
